@@ -79,6 +79,7 @@ app.use('/api/tiendas', require('./routes/tienda.routes'));
 app.use('/api/productos', require('./routes/producto.routes'));
 app.use('/api/admin', require('./routes/admin.routes'));
 app.use('/api/pedidos', require('./routes/pedido.routes'));
+app.use('/api/comentarios', require('./routes/comentario.routes'));
 
 // ============================================
 // Middleware de manejo de errores global

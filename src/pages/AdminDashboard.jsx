@@ -5,10 +5,12 @@ import useAuthStore from '../context/useAuthStore'
 import { adminAPI } from '../services/api'
 import CambiarPasswordModal from '../components/CambiarPasswordModal'
 import CambiarEmailModal from '../components/CambiarEmailModal'
+import ComentariosAdmin from '../components/ComentariosAdmin'
+import CampanaNotificaciones from '../components/CampanaNotificaciones'
 import {
   Lock, Mail, Store, CheckCircle, Package, Users, Flag,
   Star, Settings, Shield, XCircle, Trash2, ArrowUp, ArrowDown,
-  ArrowRight, ArrowLeft, User, ChefHat
+  ArrowRight, ArrowLeft, User, ChefHat, MessageSquare
 } from 'lucide-react'
 
 const ZONA_CONFIG = {
@@ -76,9 +78,17 @@ export default function AdminDashboard() {
   const [usuarios, setUsuarios] = useState([])
   const [cargando, setCargando] = useState(true)
   const [mensaje, setMensaje] = useState({ text: '', type: '' })
-  const [tab, setTab] = useState('tiendas') // 'tiendas' | 'banners' | 'usuarios'
+  const [tab, setTab] = useState('tiendas') // 'tiendas' | 'banners' | 'usuarios' | 'comentarios'
   const [modalPasswordOpen, setModalPasswordOpen] = useState(false)
   const [modalEmailOpen, setModalEmailOpen] = useState(false)
+  const [comentariosPorRevisar, setComentariosPorRevisar] = useState(0)
+  const [recargaComentarios, setRecargaComentarios] = useState(0)
+
+  // Clic en una notificación: abre la pestaña Comentarios y la recarga
+  const abrirComentarios = () => {
+    setTab('comentarios')
+    setRecargaComentarios(n => n + 1)
+  }
   useEffect(() => {
     if (!estaLogueado()) { navigate('/auth'); return }
     if (usuario && usuario.rol !== 'admin') { navigate('/marketplace'); return }
@@ -206,8 +216,11 @@ export default function AdminDashboard() {
             </div>
           </div>
         </div>
-        <div style={{ background: '#eef', color: '#334', padding: '6px 14px', borderRadius: '20px', fontSize: '11px', fontWeight: '600', border: '1px solid #ccd', display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Shield size={14} /> Admin
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <CampanaNotificaciones onSeleccionar={abrirComentarios} />
+          <div style={{ background: '#eef', color: '#334', padding: '6px 14px', borderRadius: '20px', fontSize: '11px', fontWeight: '600', border: '1px solid #ccd', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <Shield size={14} /> Admin
+          </div>
         </div>
       </div>
 
@@ -246,6 +259,7 @@ export default function AdminDashboard() {
           { id: 'tiendas', label: <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'}}><Store size={14}/> Tiendas</div>, count: tiendas.length },
           { id: 'usuarios', label: <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'}}><Users size={14}/> Usuarios</div>, count: usuarios.length },
           { id: 'banners', label: <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'}}><Flag size={14}/> Flyers</div>, count: banners.length },
+          { id: 'comentarios', label: <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'}}><MessageSquare size={14}/> Comentarios</div>, count: comentariosPorRevisar },
         ].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             flex: 1, padding: '10px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: '500',
@@ -395,8 +409,16 @@ export default function AdminDashboard() {
           )}
         </div>
       )}
-      
-      <CambiarPasswordModal 
+
+      {/* ============================================ */}
+      {/* TAB: COMENTARIOS (moderación) */}
+      {/* Se monta siempre (oculto) para que el contador de la pestaña esté al día */}
+      {/* ============================================ */}
+      <div style={{ display: tab === 'comentarios' ? 'block' : 'none' }}>
+        <ComentariosAdmin recarga={recargaComentarios} onCargado={setComentariosPorRevisar} flash={flash} />
+      </div>
+
+      <CambiarPasswordModal
         isOpen={modalPasswordOpen} 
         onClose={() => setModalPasswordOpen(false)} 
       />

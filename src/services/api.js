@@ -228,4 +228,66 @@ export const pedidosAPI = {
     fetchAPI(`/pedidos/seguimiento/${tiendaSlug}/${codigo}`),
 };
 
+// ============================================
+// Endpoints de Comentarios (moderación por IA)
+// ============================================
+
+export const comentariosAPI = {
+  // Público: resumen y comentarios publicados de una tienda (paginado)
+  obtenerPublicos: (tiendaId, pagina = 1) => fetchAPI(`/comentarios/tienda/${tiendaId}?pagina=${pagina}`),
+
+  // Cliente
+  obtenerMiEstado: (tiendaId) => fetchAPI(`/comentarios/tienda/${tiendaId}/mio`),
+  crear: (datos) =>
+    fetchAPI('/comentarios', {
+      method: 'POST',
+      // datos: { tiendaId, estrellas, texto }
+      body: JSON.stringify(datos),
+    }),
+
+  // Dueño de la tienda (vendedor)
+  obtenerMiTienda: () => fetchAPI('/comentarios/mi-tienda'),
+  publicarComoDueno: (id) => fetchAPI(`/comentarios/${id}/publicar`, { method: 'PUT' }),
+  reportar: (id, motivo, comentario) =>
+    fetchAPI(`/comentarios/${id}/reportar`, {
+      method: 'PUT',
+      body: JSON.stringify({ motivo, comentario }),
+    }),
+  responder: (id, respuesta) =>
+    fetchAPI(`/comentarios/${id}/responder`, {
+      method: 'PUT',
+      body: JSON.stringify({ respuesta }),
+    }),
+
+  // Admin
+  obtenerParaAdmin: () => fetchAPI('/comentarios/admin'),
+  publicarComoAdmin: (id) => fetchAPI(`/comentarios/admin/${id}/publicar`, { method: 'PUT' }),
+  eliminar: (id, motivo) =>
+    fetchAPI(`/comentarios/admin/${id}/eliminar`, {
+      method: 'PUT',
+      body: JSON.stringify({ motivo }),
+    }),
+  reintentar: (id) => fetchAPI(`/comentarios/admin/${id}/reintentar`, { method: 'POST' }),
+
+  // Descarga el CSV de evaluación (no es JSON, por eso no usa fetchAPI)
+  descargarCSV: async () => {
+    const token = localStorage.getItem('token');
+    const respuesta = await fetch(`${API_URL}/comentarios/admin/exportar`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!respuesta.ok) throw new Error('Error al exportar el CSV');
+    const blob = await respuesta.blob();
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = 'comentarios_evaluacion.csv';
+    enlace.click();
+    URL.revokeObjectURL(url);
+  },
+
+  // Notificaciones (dueño y admin)
+  obtenerNotificaciones: () => fetchAPI('/comentarios/notificaciones'),
+  marcarLeida: (id) => fetchAPI(`/comentarios/notificaciones/${id}/leida`, { method: 'PUT' }),
+};
+
 export default fetchAPI;

@@ -9,6 +9,8 @@ import ConfiguracionTienda from '../components/ConfiguracionTienda'
 import InfoTienda from '../components/InfoTienda'
 import CambiarPasswordModal from '../components/CambiarPasswordModal'
 import CambiarEmailModal from '../components/CambiarEmailModal'
+import ComentariosManager from '../components/ComentariosManager'
+import CampanaNotificaciones from '../components/CampanaNotificaciones'
 import { Lock, Mail, Store, XCircle, ChefHat, CheckCircle, Package, ShoppingCart, Hash, Sparkles, MessageCircle } from 'lucide-react'
 
 export default function DashboardVendedor() {
@@ -21,6 +23,13 @@ export default function DashboardVendedor() {
   const [totalPedidos, setTotalPedidos] = useState(0)
   const [modalPasswordOpen, setModalPasswordOpen] = useState(false)
   const [modalEmailOpen, setModalEmailOpen] = useState(false)
+  const [recargaComentarios, setRecargaComentarios] = useState(0)
+
+  // Clic en una notificación: recarga los comentarios y baja hasta esa sección
+  const abrirComentarios = () => {
+    setRecargaComentarios(n => n + 1)
+    document.getElementById('comentarios-tienda')?.scrollIntoView({ behavior: 'smooth' })
+  }
 
   // Proteger la ruta: si no está logueado o no es vendedor, redirigir
   useEffect(() => {
@@ -116,6 +125,8 @@ export default function DashboardVendedor() {
             </div>
           </div>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <CampanaNotificaciones onSeleccionar={abrirComentarios} />
         <div style={{
           background: tienda.activa ? '#e8f5e9' : '#fde8e8',
           color: tienda.activa ? '#2d5a27' : '#8b2f2f',
@@ -125,6 +136,7 @@ export default function DashboardVendedor() {
         }}>
           {tienda.activa ? <CheckCircle size={12} /> : <XCircle size={12} />}
           {tienda.activa ? 'Tienda Activa' : 'Tienda Inactiva'}
+        </div>
         </div>
       </div>
 
@@ -204,6 +216,11 @@ export default function DashboardVendedor() {
       {/* Gestión de Flyers */}
       <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #e8d5cc', padding: '20px', marginTop: '20px' }}>
         <FlyersManager color={color} />
+      </div>
+
+      {/* Comentarios de la tienda */}
+      <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #e8d5cc', padding: '20px', marginTop: '20px' }}>
+        <ComentariosManager color={color} recarga={recargaComentarios} />
       </div>
 
       {/* Gestión de Productos */}

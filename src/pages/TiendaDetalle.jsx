@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { tiendasAPI, productosAPI, pedidosAPI } from '../services/api'
 import MockCheckoutForm from '../components/MockCheckoutForm'
 import PopupConfirmacionPedido from '../components/PopupConfirmacionPedido'
+import ComentariosTienda from '../components/ComentariosTienda'
 import useCarritoStore from '../context/useCarritoStore'
 import TemplateMinimalista from '../components/templates/TemplateMinimalista'
 import TemplateModernoGrid from '../components/templates/TemplateModernoGrid'
@@ -145,6 +146,9 @@ export default function TiendaDetalle() {
       {plantilla === 'festejo_eventos'  && <TemplateFestejoEventos   {...templateProps} />}
       {/* Fallback */}
       {!['minimalista','moderno_grid','galeria','artesanal_rustico','boutique_premium','festejo_eventos'].includes(plantilla) && <TemplateMinimalista {...templateProps} />}
+
+      {/* ── COMENTARIOS ─── */}
+      <ComentariosTienda tiendaId={tienda._id} color={color} />
 
       {/* ── BARRA CARRITO ─── */}
       {cantidadCarrito > 0 && !showCheckout && (
