@@ -23,12 +23,13 @@ export default function DashboardVendedor() {
   const [totalPedidos, setTotalPedidos] = useState(0)
   const [modalPasswordOpen, setModalPasswordOpen] = useState(false)
   const [modalEmailOpen, setModalEmailOpen] = useState(false)
-  const [recargaComentarios, setRecargaComentarios] = useState(0)
+  const [comentarioResaltado, setComentarioResaltado] = useState(null)
 
-  // Clic en una notificación: recarga los comentarios y baja hasta esa sección
-  const abrirComentarios = () => {
-    setRecargaComentarios(n => n + 1)
+  // Clic en una notificación (solo avisa): baja a la sección y resalta ese comentario.
+  // Las acciones del comentario no dependen de esto: siempre se ven según su estado.
+  const abrirComentarios = (notificacion) => {
     document.getElementById('comentarios-tienda')?.scrollIntoView({ behavior: 'smooth' })
+    setComentarioResaltado({ id: notificacion?.comentario?.id, clave: Date.now() })
   }
 
   // Proteger la ruta: si no está logueado o no es vendedor, redirigir
@@ -220,7 +221,7 @@ export default function DashboardVendedor() {
 
       {/* Comentarios de la tienda */}
       <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #e8d5cc', padding: '20px', marginTop: '20px' }}>
-        <ComentariosManager color={color} recarga={recargaComentarios} />
+        <ComentariosManager color={color} resaltar={comentarioResaltado} />
       </div>
 
       {/* Gestión de Productos */}

@@ -12,6 +12,7 @@
 jest.mock('../config/db', () => require('./helpers/fakeSupabase').crearFakeSupabase({
   tienda_id: 'tiendas',
   cliente_id: 'usuarios',
+  producto_id: 'productos',
   comentario_id: 'comentarios',
 }));
 
@@ -59,6 +60,10 @@ beforeEach(() => {
   db._reset();
   db._tabla('usuarios').push(...Object.values(USUARIOS).map(u => ({ ...u })));
   db._tabla('tiendas').push({ ...TIENDA1 }, { ...TIENDA2 });
+  db._tabla('productos').push(
+    { id: 'p-torta', nombre: 'Torta de Vainilla', tienda_id: 't-1' },
+    { id: 'p-ajeno', nombre: 'Pie de Limón', tienda_id: 't-2' },
+  );
 
   process.env.ML_URL = 'https://ml.test';
   process.env.ML_API_KEY = 'clave-de-prueba';
@@ -210,23 +215,49 @@ describe('MÓDULO 08 — Comentarios con moderación por IA', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('Un comentario vivo por tienda; tras un rechazo el cliente puede volver a comentar', async () => {
-      global.fetch.mockResolvedValue(respuestaModelo('dudoso', 0.3));
-      await comentar(USUARIOS.cliente, 't-1', 4, 'Normal');
+    it('Un cliente puede escribir varios comentarios en la misma tienda', async () => {
+      global.fetch.mockResolvedValue(respuestaModelo('positivo', 0.03));
+      const r1 = await comentar(USUARIOS.cliente, 't-1', 5, 'Riquísima la torta');
+      const r2 = await comentar(USUARIOS.cliente, 't-1', 4, 'Los cupcakes también muy buenos');
+      expect(r1.status).toBe(201);
+      expect(r2.status).toBe(201);
+      expect(comentarios()).toHaveLength(2);
 
-      const dup = await comentar(USUARIOS.cliente, 't-1', 5, 'Otra vez');
-      expect(dup.status).toBe(409);
+      const publica = await request(app).get('/api/comentarios/tienda/t-1');
+      expect(publica.body.resumen).toEqual({ promedio: 4.5, cantidad: 2 });
+    });
 
-      let mio = await request(app).get('/api/comentarios/tienda/t-1/mio').set('Authorization', token(USUARIOS.cliente));
-      expect(mio.body.puedeComentar).toBe(false);
+    it('Se puede vincular a un producto de la tienda sin haberlo comprado, y se muestra su nombre', async () => {
+      global.fetch.mockResolvedValue(respuestaModelo('positivo', 0.03));
+      const res = await request(app).post('/api/comentarios').set('Authorization', token(USUARIOS.cliente))
+        .send({ tiendaId: 't-1', estrellas: 5, texto: 'Se ve deliciosa', productoId: 'p-torta' });
+      await esperarClasificaciones();
+      expect(res.status).toBe(201);
+      expect(comentarios()[0].producto_id).toBe('p-torta');
+      expect(db._tabla('pedidos')).toHaveLength(0); // el cliente no compró nada
 
-      await request(app).put(`/api/comentarios/admin/${comentarios()[0].id}/eliminar`)
-        .set('Authorization', token(USUARIOS.admin)).send({ motivo: 'Spam' });
+      const publica = await request(app).get('/api/comentarios/tienda/t-1');
+      expect(publica.body.comentarios[0].producto).toEqual({ id: 'p-torta', nombre: 'Torta de Vainilla' });
 
-      mio = await request(app).get('/api/comentarios/tienda/t-1/mio').set('Authorization', token(USUARIOS.cliente));
-      expect(mio.body.puedeComentar).toBe(true);
-      const otro = await comentar(USUARIOS.cliente, 't-1', 5, 'Ahora sí');
-      expect(otro.status).toBe(201);
+      const dueno = await request(app).get('/api/comentarios/mi-tienda').set('Authorization', token(USUARIOS.dueno1));
+      expect(dueno.body.comentarios[0].producto).toEqual({ id: 'p-torta', nombre: 'Torta de Vainilla' });
+
+      // Al modelo le sigue llegando solo el texto
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({ texto: 'Se ve deliciosa' });
+    });
+
+    it('El producto es opcional y debe pertenecer a la tienda', async () => {
+      global.fetch.mockResolvedValue(respuestaModelo('positivo', 0.03));
+      const sinProducto = await comentar(USUARIOS.cliente, 't-1', 5, 'Todo bien');
+      expect(sinProducto.status).toBe(201);
+      expect(comentarios()[0].producto_id).toBeNull();
+
+      for (const productoId of ['p-ajeno', 'p-inexistente']) {
+        const r = await request(app).post('/api/comentarios').set('Authorization', token(USUARIOS.cliente))
+          .send({ tiendaId: 't-1', estrellas: 5, texto: 'Hola', productoId });
+        expect(r.status).toBe(400);
+      }
+      expect(comentarios()).toHaveLength(1);
     });
   });
 
@@ -293,6 +324,51 @@ describe('MÓDULO 08 — Comentarios con moderación por IA', () => {
       const ok = await request(app).put(`/api/comentarios/${c.id}/publicar`).set('Authorization', token(USUARIOS.dueno1));
       expect(ok.status).toBe(200);
       expect(c).toMatchObject({ estado: 'publicado', decision_humana: 'publicado', revisado_por: 'u-dueno1', estrellas: 1 });
+    });
+
+    it('Panel del dueño: las acciones dependen del estado (sin pasar por notificaciones) y van primero', async () => {
+      // Tres comentarios en este orden: publicado, pendiente para el dueño y pendiente para el admin
+      global.fetch.mockResolvedValueOnce(respuestaModelo('positivo', 0.02));
+      await comentar(USUARIOS.cliente, 't-1', 5, 'Riquísima');
+      global.fetch.mockResolvedValueOnce(respuestaModelo('negativo', 0.95));
+      await comentar(USUARIOS.cliente2, 't-1', 5, 'Pésimo, la crema estaba agria');
+      db._tabla('usuarios').push({ id: 'u-cliente3', nombre: 'Rosa', email: 'r@test.com', rol: 'cliente' });
+      global.fetch.mockResolvedValueOnce(respuestaModelo('dudoso', 0.3));
+      await comentar({ id: 'u-cliente3', rol: 'cliente' }, 't-1', 4, 'Normal');
+
+      // Entrar directo al panel, sin tocar ninguna notificación
+      const panel = await request(app).get('/api/comentarios/mi-tienda').set('Authorization', token(USUARIOS.dueno1));
+      expect(panel.status).toBe(200);
+      expect(panel.body.porRevisar).toBe(1);
+      expect(panel.body.comentarios.map(c => [c.texto, c.estado, c.asignadoA])).toEqual([
+        ['Pésimo, la crema estaba agria', 'pendiente', 'dueno'], // requiere acción del dueño → primero
+        ['Normal', 'pendiente', 'admin'],
+        ['Riquísima', 'publicado', null],
+      ]);
+      expect(db._tabla('notificaciones').every(n => n.leida === false)).toBe(true);
+
+      // Puede publicar directamente sin haber abierto la notificación
+      const pendiente = panel.body.comentarios[0];
+      const pub = await request(app).put(`/api/comentarios/${pendiente.id}/publicar`).set('Authorization', token(USUARIOS.dueno1));
+      expect(pub.status).toBe(200);
+    });
+
+    it('Panel del dueño: un comentario aún "Clasificando" no tiene asignado (ni dueño ni admin)', async () => {
+      let responderModelo;
+      global.fetch.mockReturnValue(new Promise(r => { responderModelo = r; })); // el modelo no contesta todavía
+      await request(app).post('/api/comentarios').set('Authorization', token(USUARIOS.cliente))
+        .send({ tiendaId: 't-1', estrellas: 5, texto: 'Pésimo' });
+
+      let panel = await request(app).get('/api/comentarios/mi-tienda').set('Authorization', token(USUARIOS.dueno1));
+      expect(panel.body.comentarios[0]).toMatchObject({ estado: 'pendiente', asignadoA: null, motivo: 'Clasificando' });
+      expect(panel.body.porRevisar).toBe(0);
+
+      // Cuando el modelo contesta, al recargar el panel ya aparece asignado al dueño
+      responderModelo(respuestaModelo('negativo', 0.95));
+      await esperarClasificaciones();
+      panel = await request(app).get('/api/comentarios/mi-tienda').set('Authorization', token(USUARIOS.dueno1));
+      expect(panel.body.comentarios[0]).toMatchObject({ estado: 'pendiente', asignadoA: 'dueno' });
+      expect(panel.body.porRevisar).toBe(1);
     });
 
     it('El dueño no puede publicar pendientes asignados al admin ni reportar con motivo fuera de la lista', async () => {

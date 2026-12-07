@@ -148,7 +148,7 @@ export default function TiendaDetalle() {
       {!['minimalista','moderno_grid','galeria','artesanal_rustico','boutique_premium','festejo_eventos'].includes(plantilla) && <TemplateMinimalista {...templateProps} />}
 
       {/* ── COMENTARIOS ─── */}
-      <ComentariosTienda tiendaId={tienda._id} color={color} />
+      <ComentariosTienda tiendaId={tienda._id} productos={productos} color={color} />
 
       {/* ── BARRA CARRITO ─── */}
       {cantidadCarrito > 0 && !showCheckout && (

@@ -32,8 +32,8 @@ const MOTIVOS_REPORTE_DUENO = ['Spam', 'Ofensivo', 'Datos personales', 'No corre
 const MOTIVOS_RECHAZO_ADMIN = ['Spam', 'Ofensivo', 'Datos personales', 'No corresponde a la tienda', 'Reseña falsa'];
 
 // Columnas embebidas por clave foránea (alias:columna_fk(campos))
-const SELECT_ADMIN = '*, tienda:tienda_id(id, nombre, slug), cliente:cliente_id(nombre)';
-const SELECT_CON_CLIENTE = '*, cliente:cliente_id(nombre)';
+const SELECT_ADMIN = '*, tienda:tienda_id(id, nombre, slug), cliente:cliente_id(nombre), producto:producto_id(id, nombre)';
+const SELECT_CON_CLIENTE = '*, cliente:cliente_id(nombre), producto:producto_id(id, nombre)';
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -95,6 +95,7 @@ const notificarSegunDecision = async (comentario, decision) => {
 const formatearPublico = (c) => ({
   id: c.id,
   nombre: nombreVisible(c.cliente?.nombre),
+  producto: c.producto ? { id: c.producto.id, nombre: c.producto.nombre } : null,
   estrellas: c.estrellas,
   texto: c.texto,
   fecha: c.fecha_creacion,
@@ -244,34 +245,17 @@ const obtenerComentariosPublicos = async (req, res) => {
 // ============================================
 
 /**
- * GET /api/comentarios/tienda/:tiendaId/mio
- * Indica si el cliente puede comentar (no tiene uno publicado, pendiente o reportado).
- */
-const obtenerMiEstadoComentario = async (req, res) => {
-  try {
-    const { data, error } = await supabase
-      .from('comentarios')
-      .select('id')
-      .eq('tienda_id', req.params.tiendaId)
-      .eq('cliente_id', req.usuario.id)
-      .neq('estado', 'rechazado')
-      .limit(1);
-    if (error) throw error;
-    res.json({ exito: true, puedeComentar: data.length === 0 });
-  } catch (error) {
-    console.error('obtenerMiEstadoComentario:', error);
-    res.status(500).json({ exito: false, mensaje: 'Error al consultar tu comentario.' });
-  }
-};
-
-/**
- * POST /api/comentarios  { tiendaId, estrellas, texto }
+ * POST /api/comentarios  { tiendaId, estrellas, texto, productoId? }
+ * Un cliente puede escribir varios comentarios en la misma tienda.
+ * `productoId` (opcional) vincula el comentario a un producto de esa tienda,
+ * aunque el cliente no lo haya comprado.
  * Guarda el comentario como pendiente ("Clasificando"), responde de inmediato
  * y clasifica en segundo plano.
  */
 const crearComentario = async (req, res) => {
   try {
     const { tiendaId } = req.body;
+    const productoId = req.body.productoId || null;
     const estrellas = Number(req.body.estrellas);
     const texto = typeof req.body.texto === 'string' ? req.body.texto.trim() : '';
 
@@ -290,15 +274,12 @@ const crearComentario = async (req, res) => {
       return res.status(403).json({ exito: false, mensaje: 'No puedes comentar tu propia tienda.' });
     }
 
-    const { data: existente } = await supabase
-      .from('comentarios')
-      .select('id')
-      .eq('tienda_id', tiendaId)
-      .eq('cliente_id', req.usuario.id)
-      .neq('estado', 'rechazado')
-      .limit(1);
-    if (existente && existente.length > 0) {
-      return res.status(409).json({ exito: false, mensaje: 'Ya comentaste esta tienda.' });
+    // El producto (si se eligió) debe existir y ser de esta tienda; no se exige haberlo comprado
+    if (productoId) {
+      const { data: producto } = await supabase.from('productos').select('id, tienda_id').eq('id', productoId).single();
+      if (!producto || producto.tienda_id !== tiendaId) {
+        return res.status(400).json({ exito: false, mensaje: 'El producto no pertenece a esta tienda.' });
+      }
     }
 
     const { data: comentario, error } = await supabase
@@ -306,6 +287,7 @@ const crearComentario = async (req, res) => {
       .insert([{
         tienda_id: tiendaId,
         cliente_id: req.usuario.id,
+        producto_id: productoId,
         texto,
         estrellas,
         estado: 'pendiente',
@@ -314,11 +296,7 @@ const crearComentario = async (req, res) => {
       .select('id')
       .single();
 
-    if (error) {
-      // Índice único parcial: ya existe un comentario vivo de este cliente en la tienda
-      if (error.code === '23505') return res.status(409).json({ exito: false, mensaje: 'Ya comentaste esta tienda.' });
-      throw error;
-    }
+    if (error) throw error;
 
     lanzarClasificacion(comentario.id);
 
@@ -348,14 +326,19 @@ const obtenerComentarioDeMiTienda = async (req, res) => {
   return comentario;
 };
 
+// ¿El comentario espera una acción del dueño? (pendiente y asignado a él)
+const requiereAccionDueno = (c) => c.estado === 'pendiente' && c.asignado_a === 'dueno';
+
 /**
  * GET /api/comentarios/mi-tienda
  * Todos los comentarios de la tienda del vendedor, con su estado.
+ * Primero los que requieren su acción; dentro de cada grupo, del más reciente al más antiguo.
+ * Devuelve también `porRevisar` (cuántos requieren su acción).
  */
 const obtenerComentariosMiTienda = async (req, res) => {
   try {
     const tiendaId = await obtenerTiendaId(req.usuario.id);
-    if (!tiendaId) return res.json({ exito: true, comentarios: [] });
+    if (!tiendaId) return res.json({ exito: true, comentarios: [], porRevisar: 0 });
 
     const { data, error } = await supabase
       .from('comentarios')
@@ -364,7 +347,14 @@ const obtenerComentariosMiTienda = async (req, res) => {
       .order('fecha_creacion', { ascending: false });
     if (error) throw error;
 
-    res.json({ exito: true, comentarios: data.map(formatearDueno) });
+    // sort es estable: conserva el orden por fecha dentro de cada grupo
+    const ordenados = [...data].sort((a, b) => requiereAccionDueno(b) - requiereAccionDueno(a));
+
+    res.json({
+      exito: true,
+      comentarios: ordenados.map(formatearDueno),
+      porRevisar: ordenados.filter(requiereAccionDueno).length,
+    });
   } catch (error) {
     console.error('obtenerComentariosMiTienda:', error);
     res.status(500).json({ exito: false, mensaje: 'Error al obtener comentarios.' });
@@ -751,7 +741,6 @@ const marcarNotificacionLeida = async (req, res) => {
 
 module.exports = {
   obtenerComentariosPublicos,
-  obtenerMiEstadoComentario,
   crearComentario,
   obtenerComentariosMiTienda,
   publicarComoDueno,

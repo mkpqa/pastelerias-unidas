@@ -236,12 +236,11 @@ export const comentariosAPI = {
   // Público: resumen y comentarios publicados de una tienda (paginado)
   obtenerPublicos: (tiendaId, pagina = 1) => fetchAPI(`/comentarios/tienda/${tiendaId}?pagina=${pagina}`),
 
-  // Cliente
-  obtenerMiEstado: (tiendaId) => fetchAPI(`/comentarios/tienda/${tiendaId}/mio`),
+  // Cliente (puede comentar varias veces; productoId es opcional)
   crear: (datos) =>
     fetchAPI('/comentarios', {
       method: 'POST',
-      // datos: { tiendaId, estrellas, texto }
+      // datos: { tiendaId, estrellas, texto, productoId? }
       body: JSON.stringify(datos),
     }),
 

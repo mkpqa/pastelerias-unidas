@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import useAuthStore from '../context/useAuthStore'
 import { comentariosAPI } from '../services/api'
 import Estrellas from './Estrellas'
-import { MessageSquare, CheckCircle, XCircle, Store } from 'lucide-react'
+import { MessageSquare, CheckCircle, XCircle, Store, Tag } from 'lucide-react'
 
 const MAX_TEXTO = 2000
 
@@ -14,10 +14,11 @@ const formatearFecha = (iso) =>
  * Sección pública "Comentarios" al final de la página de cada tienda.
  * - Resumen: promedio y cantidad de comentarios PUBLICADOS.
  * - Lista de publicados (más reciente primero) con "ver más" y la respuesta del dueño.
- * - Formulario solo para clientes con sesión que no tienen ya un comentario vivo en la tienda.
+ * - Formulario para clientes con sesión: pueden comentar varias veces y, opcionalmente,
+ *   elegir un producto de la tienda (no hace falta haberlo comprado).
  * El cliente nunca ve la categoría ni la probabilidad del modelo.
  */
-export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
+export default function ComentariosTienda({ tiendaId, productos = [], color = '#8b2f5f' }) {
   const { usuario, estaLogueado } = useAuthStore()
 
   const [resumen, setResumen] = useState({ promedio: 0, cantidad: 0 })
@@ -26,8 +27,8 @@ export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
   const [hayMas, setHayMas] = useState(false)
   const [cargando, setCargando] = useState(true)
 
-  const [puedeComentar, setPuedeComentar] = useState(false)
   const [estrellas, setEstrellas] = useState(0)
+  const [productoId, setProductoId] = useState('')
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [mensaje, setMensaje] = useState({ text: '', type: '' })
@@ -39,14 +40,6 @@ export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
     if (!tiendaId) return
     cargarPagina(1)
   }, [tiendaId])
-
-  // Consulta si el cliente logueado todavía puede comentar esta tienda
-  useEffect(() => {
-    if (!tiendaId || !esCliente) { setPuedeComentar(false); return }
-    comentariosAPI.obtenerMiEstado(tiendaId)
-      .then(r => setPuedeComentar(r.puedeComentar))
-      .catch(() => setPuedeComentar(false))
-  }, [tiendaId, esCliente])
 
   // Trae una página de comentarios; la página 1 reemplaza la lista, las siguientes se agregan
   const cargarPagina = async (numero) => {
@@ -72,11 +65,11 @@ export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
 
     try {
       setEnviando(true)
-      const r = await comentariosAPI.crear({ tiendaId, estrellas, texto: texto.trim() })
+      const r = await comentariosAPI.crear({ tiendaId, estrellas, texto: texto.trim(), productoId: productoId || null })
       setMensaje({ text: r.mensaje, type: 'success' })
-      setPuedeComentar(false)
       setEstrellas(0)
       setTexto('')
+      setProductoId('')
     } catch (err) {
       setMensaje({ text: err.message, type: 'error' })
     } finally {
@@ -115,11 +108,18 @@ export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
           <div style={{ background: '#fdf8f5', borderRadius: '10px', padding: '12px', fontSize: '13px', color: '#5a4a4a', marginBottom: '16px', textAlign: 'center' }}>
             <Link to="/auth" style={{ color, fontWeight: '600' }}>Inicia sesión para comentar</Link>
           </div>
-        ) : esCliente && puedeComentar ? (
+        ) : esCliente ? (
           <form onSubmit={handleEnviar} style={{ background: '#fdf8f5', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', fontSize: '13px', color: '#3a1a1a' }}>
               Tu calificación: <Estrellas valor={estrellas} onCambiar={setEstrellas} tamano={22} />
             </div>
+            {productos.length > 0 && (
+              <select value={productoId} onChange={e => setProductoId(e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', marginBottom: '8px', borderRadius: '8px', border: '1px solid #e8d5cc', padding: '8px', fontSize: '13px', background: '#fff', color: '#3a1a1a' }}>
+                <option value="">Sobre la tienda en general (opcional: elige un producto)</option>
+                {productos.map(p => <option key={p._id} value={p._id}>{p.nombre}</option>)}
+              </select>
+            )}
             <textarea value={texto} onChange={e => setTexto(e.target.value)} maxLength={MAX_TEXTO} rows={3}
               placeholder="Cuéntanos tu experiencia con esta pastelería..."
               style={{ width: '100%', boxSizing: 'border-box', borderRadius: '8px', border: '1px solid #e8d5cc', padding: '10px', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical' }} />
@@ -147,6 +147,11 @@ export default function ComentariosTienda({ tiendaId, color = '#8b2f5f' }) {
                   </div>
                   <span style={{ fontSize: '11px', color: '#9a7a7a' }}>{formatearFecha(c.fecha)}</span>
                 </div>
+                {c.producto && (
+                  <div style={{ marginTop: '4px', fontSize: '11px', color, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Tag size={11} /> {c.producto.nombre}
+                  </div>
+                )}
                 <p style={{ fontSize: '13px', color: '#4a3a3a', margin: '6px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.texto}</p>
                 {c.respuesta && (
                   <div style={{ marginTop: '8px', marginLeft: '16px', background: '#fdf8f5', borderLeft: `3px solid ${color}`, borderRadius: '6px', padding: '8px 10px' }}>

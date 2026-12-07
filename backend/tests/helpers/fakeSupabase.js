@@ -31,7 +31,7 @@ function crearFakeSupabase(relaciones = {}) {
   // Valores por defecto que pondría Postgres en cada tabla
   const DEFAULTS = {
     comentarios: () => ({
-      estado: 'pendiente', truncado: false, categoria: null, prob_negativa: null, modelo: null,
+      producto_id: null, estado: 'pendiente', truncado: false, categoria: null, prob_negativa: null, modelo: null,
       asignado_a: null, motivo: null, motivo_reporte: null, comentario_reporte: null, fecha_reporte: null,
       decision_humana: null, motivo_rechazo: null, revisado_por: null, fecha_revision: null,
       respuesta_dueno: null, fecha_respuesta: null,
@@ -86,11 +86,6 @@ function crearFakeSupabase(relaciones = {}) {
       if (this.op === 'insert') {
         resultado = [];
         for (const nueva of this.payload) {
-          // Índice único parcial de comentarios (tienda_id, cliente_id) WHERE estado <> 'rechazado'
-          if (this.nombre === 'comentarios' && filas.some(r =>
-            r.tienda_id === nueva.tienda_id && r.cliente_id === nueva.cliente_id && r.estado !== 'rechazado')) {
-            return { data: null, error: { code: '23505', message: 'duplicate key' } };
-          }
           const fila = {
             id: `${this.nombre}-${++contador}`,
             fecha_creacion: new Date(Date.now() + contador).toISOString(),

@@ -82,12 +82,12 @@ export default function AdminDashboard() {
   const [modalPasswordOpen, setModalPasswordOpen] = useState(false)
   const [modalEmailOpen, setModalEmailOpen] = useState(false)
   const [comentariosPorRevisar, setComentariosPorRevisar] = useState(0)
-  const [recargaComentarios, setRecargaComentarios] = useState(0)
+  const [comentarioResaltado, setComentarioResaltado] = useState(null)
 
-  // Clic en una notificación: abre la pestaña Comentarios y la recarga
-  const abrirComentarios = () => {
+  // Clic en una notificación (solo avisa): abre la pestaña Comentarios y resalta ese comentario
+  const abrirComentarios = (notificacion) => {
     setTab('comentarios')
-    setRecargaComentarios(n => n + 1)
+    setComentarioResaltado({ id: notificacion?.comentario?.id, clave: Date.now() })
   }
   useEffect(() => {
     if (!estaLogueado()) { navigate('/auth'); return }
@@ -415,7 +415,7 @@ export default function AdminDashboard() {
       {/* Se monta siempre (oculto) para que el contador de la pestaña esté al día */}
       {/* ============================================ */}
       <div style={{ display: tab === 'comentarios' ? 'block' : 'none' }}>
-        <ComentariosAdmin recarga={recargaComentarios} onCargado={setComentariosPorRevisar} flash={flash} />
+        <ComentariosAdmin resaltar={comentarioResaltado} onCargado={setComentariosPorRevisar} flash={flash} />
       </div>
 
       <CambiarPasswordModal

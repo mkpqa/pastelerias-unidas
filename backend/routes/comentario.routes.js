@@ -3,7 +3,6 @@ const router = express.Router();
 const { protegerRuta, autorizarRoles } = require('../middlewares/auth');
 const {
   obtenerComentariosPublicos,
-  obtenerMiEstadoComentario,
   crearComentario,
   obtenerComentariosMiTienda,
   publicarComoDueno,
@@ -27,7 +26,6 @@ router.get('/tienda/:tiendaId', obtenerComentariosPublicos);
 router.use(protegerRuta);
 
 // Rutas para CLIENTES
-router.get('/tienda/:tiendaId/mio', autorizarRoles('cliente'), obtenerMiEstadoComentario);
 router.post('/', autorizarRoles('cliente'), crearComentario);
 
 // Notificaciones (dueño y admin) — IMPORTANTE: antes de /:id
